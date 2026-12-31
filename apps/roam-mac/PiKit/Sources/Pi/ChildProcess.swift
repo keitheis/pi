@@ -157,7 +157,16 @@ enum ChildProcess {
 				posix_spawn_file_actions_addopen(&actions, descriptor, "/dev/null", O_WRONLY, 0)
 			}
 		}
-		if let directory { posix_spawn_file_actions_addchdir(&actions, directory.path(percentEncoded: false)) }
+		if let directory {
+			let path = directory.path(percentEncoded: false)
+			let result =
+				if #available(macOS 26, *) {
+					posix_spawn_file_actions_addchdir(&actions, path)
+				} else {
+					posix_spawn_file_actions_addchdir_np(&actions, path)
+				}
+			guard result == 0 else { throw ChildStartError(code: result) }
+		}
 		let argv = ([path] + arguments).map { strdup($0) } + [nil]
 		defer { for argument in argv { free(argument) } }
 		let envp = environment.map { $0.map { strdup("\($0.key)=\($0.value)") } + [nil] }

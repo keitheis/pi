@@ -1,7 +1,8 @@
 #!/bin/bash
 # Builds the app as it ships, unsigned (ERNDL-1375), in the variant PI_VARIANT names (scripts/variant.sh; dev by
-# default): a Release build without code signing, with the payload (scripts/payload.sh, which runs first: Node and this
-# commit's Pi Roam) in Contents/Resources/runtime. This is CI's build job, which holds no key (ERNDL-1089);
+# default), for the Macs PI_ARCH names (scripts/arch.sh; Apple silicon by default): a Release build of that one
+# architecture without code signing, with the payload (scripts/payload.sh, which runs first, for the same Macs: Node and
+# this commit's Pi Roam) in Contents/Resources/runtime. This is CI's build job, which holds no key (ERNDL-1089);
 # scripts/sign-app.sh signs the result. The artifact travels as an archive that keeps file modes
 # (scripts/app-zip.sh), not as loose files.
 #
@@ -19,7 +20,9 @@ set -euo pipefail
 unset CDPATH
 cd "$(dirname "$0")/.."
 source scripts/variant.sh
+source scripts/arch.sh
 load_variant || exit 1
+load_arch || exit 1
 case "${PI_FEED_URL:+feed}/${PI_SPARKLE_PUBLIC_KEY:+key}" in
 	feed/ | /key) echo "build-app: PI_FEED_URL and PI_SPARKLE_PUBLIC_KEY go together: set both, or neither" >&2 && exit 1 ;;
 esac
@@ -36,8 +39,9 @@ short_version="$(plutil -extract version raw -o - ../roam/package.json)"
 version="$(TZ=UTC git log -1 --format=%cd --date='format-local:%Y%m%d%H%M')"
 
 # Derived data of the variant's own: in another variant's, Xcode keeps that variant's files in the app (its icon).
-xcodebuild -quiet -scheme Pi -configuration Release -derivedDataPath "build/dd-$variant" CODE_SIGNING_ALLOWED=NO \
-	PI_VARIANT="$variant" PI_FEED_URL="${PI_FEED_URL:-}" PI_SPARKLE_PUBLIC_KEY="${PI_SPARKLE_PUBLIC_KEY:-}" \
+# ARCHS: the project builds a Release for both kinds of Mac (Config/Shared.xcconfig), the app is of one.
+build_for_arch -quiet -scheme Pi -configuration Release -derivedDataPath "build/dd-$variant" CODE_SIGNING_ALLOWED=NO \
+	ARCHS="$arch" PI_VARIANT="$variant" PI_FEED_URL="${PI_FEED_URL:-}" PI_SPARKLE_PUBLIC_KEY="${PI_SPARKLE_PUBLIC_KEY:-}" \
 	CURRENT_PROJECT_VERSION="$version" MARKETING_VERSION="$short_version" build
 app="build/$app_name"
 rm -rf "$app"

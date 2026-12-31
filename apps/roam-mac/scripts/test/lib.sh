@@ -56,10 +56,11 @@ sparkle_app() {
 	plutil -replace CFBundlePackageType -string APPL "$app/Contents/Info.plist"
 }
 
-# Signs ad hoc what sign-app.sh signs of the app at $1 (Sparkle inside out, then the app), with an executable for it.
+# Signs ad hoc what sign-app.sh signs of the app at $1 (Sparkle inside out, then the app), with an executable for it
+# unless it has one.
 sign_sparkle_app() {
 	local part
-	cp /usr/bin/true "$1/Contents/MacOS/Pi Roam Dev"
+	[ -e "$1/Contents/MacOS/Pi Roam Dev" ] || cp /usr/bin/true "$1/Contents/MacOS/Pi Roam Dev"
 	grep -v '^#' scripts/pins/sparkle-code.txt | while read -r part; do
 		codesign --force --sign - "$1/Contents/Frameworks/Sparkle.framework/$part" >/dev/null 2>&1
 	done
@@ -72,6 +73,8 @@ key="$(head -c 32 /dev/zero | tr '\0' '\7' | base64)"
 
 # Ad hoc, whatever this Mac's .env says (an empty variable wins over the file).
 export DEVELOPMENT_TEAM="" CODE_SIGN_IDENTITY=""
+# For Apple silicon unless a test says otherwise, whatever the shell that runs the tests builds for.
+unset PI_ARCH
 
 # A stand-in `sleep` on $scratch/bin, for a script run with $scratch/bin first on PATH: it records its argument in
 # $scratch/slept, a line each, and sleeps 0.1 s.

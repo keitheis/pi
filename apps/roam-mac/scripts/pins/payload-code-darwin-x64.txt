@@ -1,0 +1,6 @@
+# The payload's code of the app for Intel Macs (scripts/arch.sh), as payload-code-darwin-arm64.txt lists the app's for
+# Apple silicon, in its format: Node and esbuild are Intel's, both Macs' pi-env daemons ship in either app.
+node/bin/node	node	x86_64
+pi-roam/node_modules/@esbuild/darwin-x64/bin/esbuild	esbuild	x86_64
+pi-roam/node_modules/@earendil-works/pi-env/bin/pi-env-darwin-arm64/pi-env	pi-env-darwin-arm64	arm64
+pi-roam/node_modules/@earendil-works/pi-env/bin/pi-env-darwin-x64/pi-env	pi-env-darwin-x64	x86_64

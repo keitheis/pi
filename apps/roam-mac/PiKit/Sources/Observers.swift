@@ -56,7 +56,9 @@ enum AppNotification: CaseIterable {
 @MainActor
 final class Observers<Owner: AnyObject> {
 	private weak var owner: Owner?
-	private var messageTokens: [NotificationCenter.ObservationToken] = []
+	#if compiler(>=6.4) && !PI_SEQUOIA
+		private var messageTokens: [NotificationCenter.ObservationToken] = []
+	#endif
 	private var notificationTokens: [NSObjectProtocol] = []
 	private var observations: [NSKeyValueObservation] = []
 
@@ -107,8 +109,10 @@ final class Observers<Owner: AnyObject> {
 
 	/// Stops following every notification and key-value change.
 	func removeAll() {
-		for token in messageTokens { NotificationCenter.default.removeObserver(token) }
-		messageTokens = []
+		#if compiler(>=6.4) && !PI_SEQUOIA
+			for token in messageTokens { NotificationCenter.default.removeObserver(token) }
+			messageTokens = []
+		#endif
 		for token in notificationTokens { NotificationCenter.default.removeObserver(token) }
 		notificationTokens = []
 		for observation in observations { observation.invalidate() }
@@ -124,7 +128,7 @@ final class Observers<Owner: AnyObject> {
 	/// Calls `action` with the owner for each `followed` notification: as its typed message, else by name.
 	private func observe(_ followed: Followed, _ action: @escaping @MainActor (Owner) -> Void) {
 		// The typed messages need the macOS 27 SDK (Xcode 27, Swift 6.4): an older Xcode's build follows names only.
-		#if compiler(>=6.4)
+		#if compiler(>=6.4) && !PI_SEQUOIA
 			guard #available(macOS 27, *) else {
 				observeByName(followed, action)
 				return
@@ -184,7 +188,7 @@ final class Observers<Owner: AnyObject> {
 		}
 	}
 
-	#if compiler(>=6.4)
+	#if compiler(>=6.4) && !PI_SEQUOIA
 		/// Calls `action` with the owner for each message `identifier` names that `subject` posts.
 		@available(macOS 27, *)  // macOS 26: redundant once it goes
 		private func observeMessage<Identifier: NotificationCenter.MessageIdentifier>(

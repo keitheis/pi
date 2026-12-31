@@ -186,7 +186,11 @@ import Testing
 		#expect(outcome.end == .exited(0))
 		let node = homebrew.path(percentEncoded: false)
 		#expect(fixture.runs.count == 1 && fixture.runs.allSatisfy { $0.hasPrefix("\(node) ") }, "\(fixture.runs)")
-		#expect(PiRoamCommand.homebrewNode == URL(filePath: "/opt/homebrew/bin/node"))
+		#if arch(x86_64)
+			#expect(PiRoamCommand.homebrewNode == URL(filePath: "/usr/local/bin/node"))
+		#else
+			#expect(PiRoamCommand.homebrewNode == URL(filePath: "/opt/homebrew/bin/node"))
+		#endif
 	}
 
 	@Test func noNodeFailsAndNodeIsLookedForAgain() async throws {

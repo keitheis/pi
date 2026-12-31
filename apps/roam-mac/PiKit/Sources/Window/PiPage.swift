@@ -56,14 +56,22 @@ struct PiPage: View {
 		self.windowPage = windowPage
 	}
 
+	@ViewBuilder
+	private func pageView(_ page: WebPage) -> some View {
+		#if PI_SEQUOIA
+			SequoiaWebView(page: page)
+		#else
+			WebView(page)
+				.webViewBackForwardNavigationGestures(.disabled)
+				.webViewMagnificationGestures(.disabled)
+		#endif
+	}
+
 	/// The page, under the cover while it is not shown.
 	var body: some View {
 		ZStack {
 			if let model {
-				WebView(model.page)
-					// No trackpad swipe through the history: Back and Forward are the bar's and the History menu's.
-					.webViewBackForwardNavigationGestures(.disabled)
-					.webViewMagnificationGestures(.disabled)
+				pageView(model.page)
 					// A covered page is no accessibility target either (Astra, review round 19).
 					.accessibilityHidden(!model.state.isShown)
 					.background(WindowAccessor(model: model))

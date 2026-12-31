@@ -3,8 +3,9 @@
 # scripts/sign-app.sh's signing policy, on an app holding Sparkle as the Release build embeds it: a special file, a link
 # leaving its folder, a folder another account cannot enter, and for a release the update policy (values and their
 # types) each fail it. With a payload of the listed code, small programs of their architectures and a Node the copied
-# scripts pin, it signs ad hoc and checks every signature; native code anywhere else, a listed file of another
-# architecture, a changed Node, or an app of the other variant fails it.
+# scripts pin, it signs ad hoc and checks every signature, for Apple silicon and, with PI_ARCH=x86_64, for Intel Macs,
+# by their own list and pin; native code anywhere else, a listed file or an app's executable of another architecture, a
+# changed Node, or an app of the other variant fails it.
 
 # What sign-app.sh says of the fixture app after `$@` changed it (run in the app's folder), signed as the environment
 # says.
@@ -105,26 +106,30 @@ test_a_release_with_another_key_fails() {
 		release "$feed" "$(head -c 32 /dev/zero | tr '\0' '\10' | base64)" true
 }
 
-# Signs the fixture app with a payload of scripts/pins/payload-code.txt's files, each a small program of its
-# architecture, and a pi-env daemon of Linux, by a copy of the scripts whose pins name that Node, after `$@` changed it
-# (run in the app's folder).
+# Signs the fixture app for the Macs PI_ARCH names (scripts/arch.sh), its executable and a payload of their list's
+# files (scripts/pins/payload-code-<system>.txt) each a small program of its architecture, and a pi-env daemon of
+# Linux, by a copy of the scripts whose pin of those Macs' Node names that Node, after `$@` changed it (run in the
+# app's folder).
 sign_payload() {
 	local runtime="$scratch/Pi Roam Dev.app/Contents/Resources/runtime" tree="$scratch/tree" path architecture
+	local pin=NODE_BINARY_SHA256
+	source scripts/arch.sh
+	load_arch
+	[ "$arch" = arm64 ] || pin=NODE_BINARY_SHA256_DARWIN_X64
 	sparkle_app "$scratch/Pi Roam Dev.app"
-	cp /usr/bin/true "$scratch/Pi Roam Dev.app/Contents/MacOS/Pi Roam Dev"
 	echo 'int main(void) { return 0; }' >"$scratch/main.c"
+	cc -arch "$arch" -o "$scratch/Pi Roam Dev.app/Contents/MacOS/Pi Roam Dev" "$scratch/main.c"
 	while IFS=$'\t' read -r path _ architecture; do
 		mkdir -p "$(dirname "$runtime/$path")"
 		cc -arch "$architecture" -o "$runtime/$path" "$scratch/main.c"
-	done < <(grep -v -e '^#' -e '^$' scripts/pins/payload-code.txt)
+	done < <(grep -v -e '^#' -e '^$' "scripts/pins/payload-code-$system.txt")
 	mkdir -p "$runtime/pi-roam/node_modules/@earendil-works/pi-env/bin/pi-env-linux-x64"
 	printf '\177ELF\2\1\1' >"$runtime/pi-roam/node_modules/@earendil-works/pi-env/bin/pi-env-linux-x64/pi-env"
 	mkdir -p "$tree/App"
 	cp -R scripts Config "$tree/"
 	cp App/Info.plist App/Pi.entitlements "$tree/App/"
 	(cd "$scratch/Pi Roam Dev.app" && "$@")
-	sed -i '' "s/^NODE_BINARY_SHA256=.*/NODE_BINARY_SHA256=$(shasum -a 256 <"$runtime/node/bin/node" | cut -c1-64)/" \
-		"$tree/scripts/pins/pins.env"
+	sed -i '' "s/^$pin=.*/$pin=$(shasum -a 256 <"$runtime/node/bin/node" | cut -c1-64)/" "$tree/scripts/pins/pins.env"
 	"$tree/scripts/sign-app.sh" "$scratch/Pi Roam Dev.app"
 }
 
@@ -136,6 +141,19 @@ test_a_payload_as_listed_is_signed_and_its_signatures_checked() {
 		fail "no MANIFEST line for Node"
 	codesign -d --entitlements - --xml "$scratch/Pi Roam Dev.app/Contents/Resources/runtime/node/bin/node" 2>/dev/null |
 		grep -q com.apple.security.cs.allow-jit || fail "Node has not its entitlements"
+}
+
+test_a_payload_for_intel_macs_is_signed_by_their_list_and_pin() {
+	local said
+	said="$(PI_ARCH=x86_64 expect_success sign_payload true)"
+	grep -q '^signed .*/Pi Roam Dev.app (-)$' <<<"$said" || fail "$said"
+	[ "$(lipo -archs "$scratch/Pi Roam Dev.app/Contents/Resources/runtime/node/bin/node")" = x86_64 ] ||
+		fail "Node is not Intel's"
+}
+
+test_an_app_whose_executable_is_of_another_architecture_fails() {
+	expect_failure "Contents/MacOS/Pi Roam Dev is no Mach-O file of arm64" \
+		sign_payload bash -c "echo 'int main(void) { return 0; }' | cc -arch x86_64 -x c - -o 'Contents/MacOS/Pi Roam Dev'"
 }
 
 test_native_code_where_none_belongs_fails() {

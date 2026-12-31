@@ -146,9 +146,17 @@ final class PiRoam {
 		return URL(filePath: path, directoryHint: .isDirectory)
 	}
 
+	/// Homebrew's Node on the Macs the tests are built for: in `/opt/homebrew` on Apple silicon, in `/usr/local` on an
+	/// Intel Mac.
+	#if arch(x86_64)
+		private static let homebrewNode = "/usr/local/bin/node"
+	#else
+		private static let homebrewNode = "/opt/homebrew/bin/node"
+	#endif
+
 	/// The Node Pi Roam runs on: `PI_ROAM_NODE`, else Homebrew's; the runner's `PATH` is launchd's, which has none.
 	private static func node() throws -> String {
-		let node = ProcessInfo.processInfo.environment["PI_ROAM_NODE"] ?? "/opt/homebrew/bin/node"
+		let node = ProcessInfo.processInfo.environment["PI_ROAM_NODE"] ?? homebrewNode
 		guard FileManager.default.isExecutableFile(atPath: node) else {
 			throw Failure(
 				"no Node at \(node): set PI_ROAM_NODE (to xcodebuild: TEST_RUNNER_PI_ROAM_NODE in its environment)")

@@ -9,6 +9,8 @@
 #   code.tsv       the code sign-app.sh signs: path, architectures, identifier, team, entitlements
 #   summary.md     the totals and each part's, the DMG's size, the code, and the diff
 #
+# The app is for the Macs PI_ARCH names (scripts/arch.sh), whose list of the payload's code it reads.
+#
 #   GH_TOKEN=<token with actions: read> ./scripts/contents.sh <app> <dmg> <channel URL> <out>
 set -euo pipefail
 unset CDPATH
@@ -27,6 +29,8 @@ channel="$3"
 mkdir -p "$4"
 out="$(cd "$4" && pwd -P)"
 cd "$(dirname "$0")/.."
+source scripts/arch.sh
+load_arch || exit 1
 runtime=Contents/Resources/runtime
 modules="$runtime/pi-roam/node_modules"
 
@@ -59,7 +63,7 @@ trap 'rm -rf "$work"' EXIT
 	{
 		echo .
 		grep -v -e '^#' -e '^$' scripts/pins/sparkle-code.txt | sed 's|^|Contents/Frameworks/Sparkle.framework/|'
-		grep -v -e '^#' -e '^$' scripts/pins/payload-code.txt | cut -f1 | sed "s|^|$runtime/|"
+		grep -v -e '^#' -e '^$' "scripts/pins/payload-code-$system.txt" | cut -f1 | sed "s|^|$runtime/|"
 	} | while read -r path; do
 		details="$(codesign -dv "$app/$path" 2>&1 || true)"
 		entitlements="$(codesign -d --entitlements - --xml "$app/$path" 2>/dev/null |

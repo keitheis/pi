@@ -10,8 +10,12 @@
 import AppKit
 import WebKit
 
+#if !PI_SEQUOIA
+	extension PageDialogs: WebPage.DialogPresenting {}
+#endif
+
 @MainActor
-final class PageDialogs: WebPage.DialogPresenting {
+final class PageDialogs {
 	/// The window the current document's dialogs come to: none while no document of the signed-in Pi is current (the
 	/// window model's; a dialog asked for then is answered with cancel).
 	///

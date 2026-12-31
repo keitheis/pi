@@ -28,7 +28,7 @@
 //
 // When: one queue (an `AsyncStream` of the URLs) that one task drains, so links are handled one at a time in arrival
 // order and the latest wins; a link that failed once a later one had come is superseded. A link waits on state the app
-// has, never on a timer, through Observation's `Observations`: the launch's end (the directory of Pis leaves `waiting`
+// has, never on a timer, through Observation: the launch's end (the directory of Pis leaves `waiting`
 // exactly then, PiDirectoryState.swift), before which nothing acts, a URL that is no deep link neither; then, while the
 // app's start of the default Pi checks, copies, warms or starts (LocalPi.swift; the start is bounded itself, its
 // programs' deadlines), the link waits; then the default Pi is asked on its socket, whatever the start's end: one
@@ -123,10 +123,10 @@ final class LinkOpener {
 	/// The Pi's page the deep link `url` names, once the launch's steps ran (nothing acts before, a URL that is no deep
 	/// link neither) and the default Pi answered.
 	private func page(of url: URL) async throws(LinkFailure) -> LinkedPage {
-		for await launched in Observations({ self.directory.machine.phase != .waiting }) where launched { break }
+		await waitUntil { self.directory.machine.phase != .waiting }
 		let link = try DeepLink(url, scheme: scheme)
 		// The app's start runs: its end decides nothing, the socket's answer does (a Pi started in Terminal meanwhile).
-		for await starting in Observations({ self.defaultPi.state.isStarting }) where !starting { break }
+		await waitUntil { !self.defaultPi.state.isStarting }
 		switch try await lookUp(link) {
 		case .pi(let id):
 			// Radius listed it for the account just now: opened as named, This Mac's if the directory knows it so (else
@@ -138,6 +138,16 @@ final class LinkOpener {
 		case .notClaimed: throw .notClaimed
 		case .unreachable: throw .unreachable
 		case .signedOut: throw .signedOut
+		}
+	}
+
+	private func waitUntil(_ ready: () -> Bool) async {
+		while !ready() {
+			await withCheckedContinuation { continuation in
+				_ = withObservationTracking(ready) {
+					continuation.resume()
+				}
+			}
 		}
 	}
 

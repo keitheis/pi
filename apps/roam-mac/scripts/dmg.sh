@@ -5,9 +5,11 @@
 # every file: ULMO saves 14 MB but makes each take close to a minute instead of seconds. Signed with the identity of
 # scripts/signing-identity.sh, or unsigned without one; the app goes in as it is, never signed again. Notarizing and
 # stapling the DMG are CI's. The image is built in a scratch folder and moved into place only once every check passed,
-# so a failed run leaves no DMG.
+# so a failed run leaves no DMG. An app for Intel Macs (PI_ARCH=x86_64, scripts/arch.sh) goes into a DMG named for
+# them, beside the one for Apple silicon.
 #
-#   ./scripts/dmg.sh <app>   → build/dist/Pi-Roam-Dev.dmg (PI_VARIANT=public: build/dist/Pi-Roam.dmg)
+#   ./scripts/dmg.sh <app>   → build/dist/Pi-Roam-Dev.dmg (PI_VARIANT=public: build/dist/Pi-Roam.dmg; PI_ARCH=x86_64:
+#                              build/dist/Pi-Roam-Dev-x86_64.dmg)
 set -euo pipefail
 unset CDPATH
 [ $# = 1 ] || {
@@ -18,7 +20,9 @@ app="$(cd "$1" && pwd)"
 cd "$(dirname "$0")/.."
 source scripts/signing-identity.sh
 source scripts/variant.sh
+source scripts/arch.sh
 load_variant || exit 1
+load_arch || exit 1
 load_signing_settings || exit 1
 resolved="$(signing_identity)" || exit 1
 identity="${resolved%% *}"
@@ -27,8 +31,12 @@ fail() {
 	exit 1
 }
 dmg="build/dist/$file_name.dmg"
+[ "$arch" = arm64 ] || dmg="build/dist/$file_name-$arch.dmg"
 rm -f "$dmg"
 mkdir -p build/dist
+# The app is of the Macs its DMG is named for, as sign-app.sh checks of the app it signs.
+[ "$(lipo -archs "$app/Contents/MacOS/$product_name" 2>/dev/null)" = "$arch" ] ||
+	fail "$app is no app of $arch (PI_ARCH)"
 # Beside build/dist, on its volume, so the last step is a rename.
 work="$(mktemp -d build/dmg-XXXXXX)"
 trap 'rm -rf "$work"' EXIT
