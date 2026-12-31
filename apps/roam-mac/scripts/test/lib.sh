@@ -72,6 +72,8 @@ key="$(head -c 32 /dev/zero | tr '\0' '\7' | base64)"
 
 # Ad hoc, whatever this Mac's .env says (an empty variable wins over the file).
 export DEVELOPMENT_TEAM="" CODE_SIGN_IDENTITY=""
+# For Apple silicon unless a test says otherwise, whatever the shell that runs the tests builds for.
+unset PI_ARCH
 
 # A stand-in `sleep` on $scratch/bin, for a script run with $scratch/bin first on PATH: it records its argument in
 # $scratch/slept, a line each, and sleeps 0.1 s.
