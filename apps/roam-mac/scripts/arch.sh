@@ -18,3 +18,12 @@ load_arch() {
 		*) echo "arch: PI_ARCH is $arch, not arm64 or x86_64" >&2 && return 1 ;;
 	esac
 }
+
+# Apply the same deployment target to the app, PiKit and the packaged test runner. Preserve SwiftPM's
+# compilation conditions: its generated image resources use SWIFT_PACKAGE to find the bundle.
+build_for_arch() {
+	if [ "$arch" = x86_64 ]; then
+		set -- "$@" MACOSX_DEPLOYMENT_TARGET=15.8 'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) PI_SEQUOIA'
+	fi
+	xcodebuild "$@"
+}

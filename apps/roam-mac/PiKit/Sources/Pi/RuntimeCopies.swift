@@ -36,7 +36,8 @@ final class RuntimeCopies {
 	/// The payload the bundle carries (`Contents/Resources/runtime/` with its `MANIFEST`), if any: a Release build
 	/// carries one, a Debug build none.
 	static func payload(in bundle: Bundle) -> URL? {
-		let runtime = bundle.resourceURL?.appending(path: "runtime", directoryHint: .isDirectory)
+		// On Sequoia, path(percentEncoded:) leaves a bundle-relative URL relative.
+		let runtime = bundle.resourceURL?.absoluteURL.appending(path: "runtime", directoryHint: .isDirectory)
 		return runtime.flatMap {
 			FileManager.default.fileExists(atPath: $0.appending(path: "MANIFEST").path(percentEncoded: false))
 				? $0 : nil

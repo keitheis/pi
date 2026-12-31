@@ -2,8 +2,7 @@
 // UITests.xcconfig and AppTests.xcconfig, which include this. Anything not set there or here is Xcode's default.
 
 SDKROOT = macosx
-// The current macOS and the one before (ERNDL-1084): SwiftUI's WebView is there from 26.0, and Pi Roam's page needs
-// WebKit 26.2 (the Navigation API, `apps/roam/src/web/page.tsx`), which comes with macOS 26.2.
+// SwiftUI's WebView needs macOS 26. Intel packaging overrides this for the app and PiKit together.
 MACOSX_DEPLOYMENT_TARGET = 26.2
 // ARCHS is Xcode's default, both kinds of Mac (arm64 and x86_64): a Debug build is of the one its destination names
 // (ONLY_ACTIVE_ARCH, below), and the app as it ships of the one scripts/build-app.sh passes, as its payload's Node is

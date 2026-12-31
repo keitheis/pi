@@ -68,78 +68,75 @@ final class PageHost {
 		self.model = model
 		bridge.onMessage = { message in model.take(message) }
 		navigation.losesThePi = { url in model.losesThePi(at: url) }
-		follower = Self.follow(page, for: self)
-		followAddress()
+		#if PI_SEQUOIA
+			page.model = model
+		#else
+			follower = Self.follow(page, for: self)
+			followAddress()
+		#endif
 	}
 
-	/// Follows the navigations of `page` for the life of `host`.
-	///
-	/// Holds the host only while it tells the model an event.
-	private static func follow(_ page: WebPage, for host: PageHost) -> Task<Void, Never> {
-		Task { [weak host] in
-			while !Task.isCancelled {
-				do {
-					for try await event in page.navigations {
+	#if !PI_SEQUOIA
+		private static func follow(_ page: WebPage, for host: PageHost) -> Task<Void, Never> {
+			Task { [weak host] in
+				while !Task.isCancelled {
+					do {
+						for try await event in page.navigations {
+							guard let host else { return }
+							host.navigated(event)
+						}
+						return
+					} catch WebPage.NavigationError.pageClosed {
+						return
+					} catch {
 						guard let host else { return }
-						host.navigated(event)
+						host.failed(error)
 					}
-					return
-				} catch WebPage.NavigationError.pageClosed {
-					return
-				} catch {
-					guard let host else { return }
-					host.failed(error)
 				}
 			}
 		}
-	}
 
-	/// Tells the model a navigation event of the page.
-	private func navigated(_ event: WebPage.NavigationEvent) {
-		switch event {
-		case .startedProvisionalNavigation:
-			model?.navigationStarted()
-		case .committed:
-			// The document before is gone, with its dialogs.
-			dialogs.cancelOpen()
-			model?.committed()
-		case .finished:
-			model?.finished()
-		case .receivedServerRedirect:
-			break
-		@unknown default:
-			break
-		}
-	}
-
-	/// Tells the model a navigation's failure.
-	private func failed(_ error: any Error) {
-		switch error {
-		case WebPage.NavigationError.webContentProcessTerminated:
-			model?.failed(.processEnded)
-		case WebPage.NavigationError.failedProvisionalNavigation(let cause):
-			model?.failed(.beforeCommit(cause))
-		default:
-			// A load that failed after its commit: WebPage throws the URL error itself then.
-			model?.failed(.afterCommit(error))
-		}
-	}
-
-	/// Tells the model each change of the page's address, for the page's life.
-	///
-	/// It follows what the model reads, the history's current entry (and the page's address, which moves with it).
-	private func followAddress() {
-		withObservationTracking {
-			_ = page.backForwardList.currentItem?.url
-			_ = page.url
-		} onChange: { [weak self] in
-			Task { @MainActor in
-				guard let self else { return }
-				self.model?.addressChanged()
-				self.followAddress()
+		private func navigated(_ event: WebPage.NavigationEvent) {
+			switch event {
+			case .startedProvisionalNavigation:
+				model?.navigationStarted()
+			case .committed:
+				dialogs.cancelOpen()
+				model?.committed()
+			case .finished:
+				model?.finished()
+			case .receivedServerRedirect:
+				break
+			@unknown default:
+				break
 			}
 		}
-	}
+
+		private func failed(_ error: any Error) {
+			switch error {
+			case WebPage.NavigationError.webContentProcessTerminated:
+				model?.failed(.processEnded)
+			case WebPage.NavigationError.failedProvisionalNavigation(let cause):
+				model?.failed(.beforeCommit(cause))
+			default:
+				model?.failed(.afterCommit(error))
+			}
+		}
+
+		private func followAddress() {
+			withObservationTracking {
+				_ = page.backForwardList.currentItem?.url
+				_ = page.url
+			} onChange: { [weak self] in
+				Task { @MainActor in
+					guard let self else { return }
+					self.model?.addressChanged()
+					self.followAddress()
+				}
+			}
+		}
+
+	#endif
 
 	/// Has the page's dialogs and its navigation decider trust what `state` names, and nothing else.
 	func trust(_ state: WindowState) {

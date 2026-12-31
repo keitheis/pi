@@ -40,7 +40,7 @@ version="$(TZ=UTC git log -1 --format=%cd --date='format-local:%Y%m%d%H%M')"
 
 # Derived data of the variant's own: in another variant's, Xcode keeps that variant's files in the app (its icon).
 # ARCHS: the project builds a Release for both kinds of Mac (Config/Shared.xcconfig), the app is of one.
-xcodebuild -quiet -scheme Pi -configuration Release -derivedDataPath "build/dd-$variant" CODE_SIGNING_ALLOWED=NO \
+build_for_arch -quiet -scheme Pi -configuration Release -derivedDataPath "build/dd-$variant" CODE_SIGNING_ALLOWED=NO \
 	ARCHS="$arch" PI_VARIANT="$variant" PI_FEED_URL="${PI_FEED_URL:-}" PI_SPARKLE_PUBLIC_KEY="${PI_SPARKLE_PUBLIC_KEY:-}" \
 	CURRENT_PROJECT_VERSION="$version" MARKETING_VERSION="$short_version" build
 app="build/$app_name"

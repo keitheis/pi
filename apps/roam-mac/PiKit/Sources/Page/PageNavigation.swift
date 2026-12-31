@@ -18,8 +18,12 @@
 import Foundation
 import WebKit
 
+#if !PI_SEQUOIA
+	extension PageNavigation: WebPage.NavigationDeciding {}
+#endif
+
 @MainActor
-final class PageNavigation: WebPage.NavigationDeciding {
+final class PageNavigation {
 	/// The navigations the window's state allows; none before the window model sets it.
 	var allowed = WindowState.Navigations.none
 	/// Whether the app takes the page's next download: its taker in front of the web view's delegate (PageHost.swift).

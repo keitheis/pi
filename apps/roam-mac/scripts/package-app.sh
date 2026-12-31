@@ -38,7 +38,7 @@ trap 'rm -rf "$build"' EXIT
 # (README, "Starting the Pi"). TEST_RUNNER_PI_APP names the app just built, also when the environment names another.
 # A plan whose selection names no test passes with none run (Xcode 27.2), so its two tests must have run. The tests'
 # runner is of the app's architecture: an Intel one runs under Rosetta on Apple silicon, as the app does.
-TEST_RUNNER_PI_APP="$PWD/$app" xcodebuild test -scheme Pi -testPlan PackagedApp \
+TEST_RUNNER_PI_APP="$PWD/$app" build_for_arch test -scheme Pi -testPlan PackagedApp \
 	-destination "platform=macOS,arch=$arch" -derivedDataPath build/apptests | tee build/apptests.log
 grep -q "Executed 2 tests, with 0 failures" build/apptests.log || {
 	echo "package-app.sh: the PackagedApp plan did not run exactly its two tests" >&2
