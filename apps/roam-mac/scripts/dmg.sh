@@ -34,6 +34,9 @@ dmg="build/dist/$file_name.dmg"
 [ "$arch" = arm64 ] || dmg="build/dist/$file_name-$arch.dmg"
 rm -f "$dmg"
 mkdir -p build/dist
+# The app is of the Macs its DMG is named for, as sign-app.sh checks of the app it signs.
+[ "$(lipo -archs "$app/Contents/MacOS/$product_name" 2>/dev/null)" = "$arch" ] ||
+	fail "$app is no app of $arch (PI_ARCH)"
 # Beside build/dist, on its volume, so the last step is a rename.
 work="$(mktemp -d build/dmg-XXXXXX)"
 trap 'rm -rf "$work"' EXIT
