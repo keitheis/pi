@@ -65,8 +65,13 @@ final class PiRoamCommand {
 		self.environment = environment
 	}
 
-	/// Homebrew's Node on Apple silicon, the Macs the app runs on.
-	nonisolated static let homebrewNode = URL(filePath: "/opt/homebrew/bin/node")
+	/// Homebrew's Node on the Macs the app is built for: Homebrew installs into `/opt/homebrew` on Apple silicon, into
+	/// `/usr/local` on an Intel Mac.
+	#if arch(x86_64)
+		nonisolated static let homebrewNode = URL(filePath: "/usr/local/bin/node")
+	#else
+		nonisolated static let homebrewNode = URL(filePath: "/opt/homebrew/bin/node")
+	#endif
 
 	/// The app's pi-roam: the runtime copy's of the bundle's payload `payload` (its copies `copies`), else the checkout
 	/// the Info.plist of `bundle` names (`PiCheckout`, a Debug build's), else none.

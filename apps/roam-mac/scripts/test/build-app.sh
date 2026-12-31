@@ -2,15 +2,15 @@
 # shellcheck disable=SC2154 # lib.sh's variables ($scratch, $feed, $key, $dl): test-scripts.sh sources it first
 # scripts/build-app.sh: the feed and the key go together; either alone fails before anything is built (a copy of the
 # script in a tree of its own, so nothing would build into this checkout). It makes the variant's app at build/<its
-# name> with the committer time in UTC to the minute as its version, whatever the commit's own time zone or the build
-# machine's, and Pi Roam's version as its short version (a repository of its own, with one commit at the time given, and
-# a stand-in xcodebuild).
+# name>, of the one architecture PI_ARCH names (arm64 unless it says x86_64), with the committer time in UTC to the
+# minute as its version, whatever the commit's own time zone or the build machine's, and Pi Roam's version as its short
+# version (a repository of its own, with one commit at the time given, and a stand-in xcodebuild).
 
 # A copy of build-app.sh in $scratch/repo/apps/roam-mac, beside Config/App.xcconfig and an apps/roam/package.json of
 # version $1 (1.10.0 by default).
 tree() {
 	mkdir -p "$scratch/repo/apps/roam-mac/scripts" "$scratch/repo/apps/roam-mac/Config" "$scratch/repo/apps/roam"
-	cp scripts/build-app.sh scripts/variant.sh "$scratch/repo/apps/roam-mac/scripts/"
+	cp scripts/build-app.sh scripts/variant.sh scripts/arch.sh "$scratch/repo/apps/roam-mac/scripts/"
 	cp Config/App.xcconfig "$scratch/repo/apps/roam-mac/Config/"
 	echo "{ \"name\": \"@earendil-works/pi-roam\", \"version\": \"${1:-1.10.0}\" }" \
 		>"$scratch/repo/apps/roam/package.json"
@@ -34,9 +34,14 @@ test_another_variant_fails() {
 	expect_failure "PI_VARIANT is stable, not dev or public" build PI_VARIANT=stable
 }
 
-# What a copy of build-app.sh in a repository of its own, committed at $1, with Pi Roam's version $2 and the variant $3
-# (none: the default), passes xcodebuild as the variant and the versions, on a machine in Los Angeles; the stand-in
-# xcodebuild makes the build's app of that variant, which must be at build/$4 with its payload.
+test_another_architecture_fails() {
+	expect_failure "PI_ARCH is x64, not arm64 or x86_64" build PI_ARCH=x64
+}
+
+# What a copy of build-app.sh in a repository of its own, committed at $1, with Pi Roam's version $2, the variant $3
+# and the architecture $5 (none: the defaults), passes xcodebuild as the architecture, the variant and the versions, on
+# a machine in Los Angeles; the stand-in xcodebuild makes the build's app of that variant, which must be at build/$4
+# with its payload.
 built() {
 	local repo="$scratch/repo" app="$scratch/repo/apps/roam-mac"
 	tree "$2"
@@ -46,14 +51,14 @@ built() {
 	GIT_COMMITTER_DATE="$1" git -C "$repo" -c user.name=Test -c user.email=test@example.com commit -q -m build
 	cat >"$scratch/bin/xcodebuild" <<-'XCODEBUILD'
 		#!/bin/bash
-		printf '%s\n' "$@" | grep -E '^(PI_VARIANT|CURRENT_PROJECT_VERSION|MARKETING_VERSION)=' >said
+		printf '%s\n' "$@" | grep -E '^(ARCHS|PI_VARIANT|CURRENT_PROJECT_VERSION|MARKETING_VERSION)=' >said
 		variant="$(sed -n 's/^PI_VARIANT=//p' said)"
 		name="$(sed -n "s/^PI_PRODUCT_NAME_$variant = //p" Config/App.xcconfig)"
 		mkdir -p "build/dd-$variant/Build/Products/Release/$name.app/Contents/MacOS"
 	XCODEBUILD
 	chmod +x "$scratch/bin/xcodebuild"
 	expect_success env TZ=America/Los_Angeles PATH="$scratch/bin:$PATH" PI_FEED_URL= PI_SPARKLE_PUBLIC_KEY= \
-		${3:+PI_VARIANT="$3"} "$app/scripts/build-app.sh" >/dev/null
+		${3:+PI_VARIANT="$3"} ${5:+PI_ARCH="$5"} "$app/scripts/build-app.sh" >/dev/null
 	[ -d "$app/build/$4/Contents/Resources/runtime" ] || fail "no app with its payload at build/$4"
 	tr '\n' ' ' <"$app/said"
 }
@@ -61,20 +66,30 @@ built() {
 test_the_app_has_the_commits_utc_minute_and_pi_roams_version() {
 	local said
 	said="$(built 2026-12-10T03:14:59+01:00 1.10.0 "" "Pi Roam Dev.app")"
-	[ "$said" = "PI_VARIANT=dev CURRENT_PROJECT_VERSION=202612100214 MARKETING_VERSION=1.10.0 " ] || fail "$said"
+	[ "$said" = "ARCHS=arm64 PI_VARIANT=dev CURRENT_PROJECT_VERSION=202612100214 MARKETING_VERSION=1.10.0 " ] ||
+		fail "$said"
+}
+
+test_the_app_for_intel_macs_is_built_for_x86_64_alone() {
+	local said
+	said="$(built 2026-12-10T03:14:59+01:00 1.10.0 "" "Pi Roam Dev.app" x86_64)"
+	[ "$said" = "ARCHS=x86_64 PI_VARIANT=dev CURRENT_PROJECT_VERSION=202612100214 MARKETING_VERSION=1.10.0 " ] ||
+		fail "$said"
 }
 
 test_the_minute_is_the_utc_minute() {
 	# Before midnight in UTC, after it in the commit's zone.
 	local said
 	said="$(built 2026-12-10T00:30:00+02:00 1.10.0 "" "Pi Roam Dev.app")"
-	[ "$said" = "PI_VARIANT=dev CURRENT_PROJECT_VERSION=202612092230 MARKETING_VERSION=1.10.0 " ] || fail "$said"
+	[ "$said" = "ARCHS=arm64 PI_VARIANT=dev CURRENT_PROJECT_VERSION=202612092230 MARKETING_VERSION=1.10.0 " ] ||
+		fail "$said"
 }
 
 test_the_public_variant_is_pi_roam_app() {
 	local said
 	said="$(built 2026-12-10T03:14:59Z 1.11.2 public "Pi Roam.app")"
-	[ "$said" = "PI_VARIANT=public CURRENT_PROJECT_VERSION=202612100314 MARKETING_VERSION=1.11.2 " ] || fail "$said"
+	[ "$said" = "ARCHS=arm64 PI_VARIANT=public CURRENT_PROJECT_VERSION=202612100314 MARKETING_VERSION=1.11.2 " ] ||
+		fail "$said"
 }
 
 test_a_pi_roam_version_of_another_form_fails() {

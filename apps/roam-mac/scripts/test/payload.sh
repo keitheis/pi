@@ -1,13 +1,13 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2154 # lib.sh's $scratch: test-scripts.sh sources it first
-# scripts/payload.sh on a small build laid out as `pieces:roam:local` writes it (a manifest, a Pi Roam piece with its five
-# links, two platforms' Node pieces, two pi-env pieces): the runtime is the darwin-arm64 Node, the Pi Roam piece's
-# node_modules with its links made what they name and the other platform's esbuild left out, and build.json, with the
-# modes the app's copy keeps under any umask, also with CDPATH set. A call without a build folder or with "" for one
-# (also from a folder holding a build), a missing one, one without a manifest, a piece whose sha256 or size is not the
-# manifest's, a build of another commit and a link of the Pi Roam piece besides its five are refused, and leave no runtime,
-# also where an earlier run left one. The script runs as a copy in a repository of its own, whose commit the build
-# names.
+# scripts/payload.sh on a small build laid out as `pieces:roam:local` writes it (a manifest, a Pi Roam piece with its
+# five links, three platforms' Node pieces, three pi-env pieces): the runtime is the darwin-arm64 Node, the Pi Roam
+# piece's node_modules with its links made what they name and the other platforms' esbuild left out, and build.json,
+# with the modes the app's copy keeps under any umask, also with CDPATH set; for Intel Macs (PI_ARCH=x86_64) its Node
+# and esbuild are darwin-x64's. A call without a build folder or with "" for one (also from a folder holding a build),
+# a missing one, one without a manifest, a piece whose sha256 or size is not the manifest's, a build of another commit,
+# a link of the Pi Roam piece besides its five and another architecture are refused, and leave no runtime, also where an
+# earlier run left one. The script runs as a copy in a repository of its own, whose commit the build names.
 
 tree="$scratch/tree"
 build="$scratch/build"
@@ -19,11 +19,11 @@ parts() {
 	# The modes the pieces have in a real build, whatever the harness's umask.
 	umask 022
 	mkdir -p "$tree/scripts"
-	cp scripts/payload.sh "$tree/scripts/"
+	cp scripts/payload.sh scripts/arch.sh "$tree/scripts/"
 	git -C "$tree" init -q
 	git -C "$tree" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false \
 		commit -q --allow-empty -m build
-	for node in darwin-arm64 linux-x64; do
+	for node in darwin-arm64 darwin-x64 linux-x64; do
 		mkdir -p "$scratch/node-$node/bin"
 		echo "node of $node" >"$scratch/node-$node/bin/node"
 		echo "esbuild of $node" >"$scratch/node-$node/bin/esbuild"
@@ -38,7 +38,7 @@ parts() {
 	echo launcher >"$scratch/pi-roam/bin/pi-roam"
 	echo pi-roam >"$piece/@earendil-works/pi-roam/dist/pi-roam.js"
 	ln -s ../../../pi-env "$piece/@earendil-works/pi-env/bin"
-	for node in darwin-arm64 linux-x64; do
+	for node in darwin-arm64 darwin-x64 linux-x64; do
 		mkdir -p "$piece/@esbuild/$node/bin"
 		echo "{}" >"$piece/@esbuild/$node/package.json"
 		ln -s ../../../../node/bin/esbuild "$piece/@esbuild/$node/bin/esbuild"
@@ -69,10 +69,12 @@ pieces() {
 				"pi-roam": $(piece pi-roam-202612140837.tar.gz "$scratch/pi-roam" bin node_modules),
 				"node": {
 					"darwin-arm64": $(piece node-darwin-arm64.tar.gz "$scratch/node-darwin-arm64" LICENSE bin),
+					"darwin-x64": $(piece node-darwin-x64.tar.gz "$scratch/node-darwin-x64" LICENSE bin),
 					"linux-x64": $(piece node-linux-x64.tar.gz "$scratch/node-linux-x64" LICENSE bin)
 				},
 				"piEnv": {
 					"darwin-arm64": $(piece pi-env-darwin-arm64.tar.gz "$scratch/pi-env/darwin-arm64" pi-env-darwin-arm64),
+					"darwin-x64": $(piece pi-env-darwin-x64.tar.gz "$scratch/pi-env/darwin-x64" pi-env-darwin-x64),
 					"linux-x64": $(piece pi-env-linux-x64.tar.gz "$scratch/pi-env/linux-x64" pi-env-linux-x64)
 				}
 			}
@@ -112,6 +114,8 @@ test_the_runtime_is_the_build_s_pieces_with_their_links_made_what_they_name() {
 			./pi-roam/node_modules/@earendil-works/pi-env/bin
 			./pi-roam/node_modules/@earendil-works/pi-env/bin/pi-env-darwin-arm64
 			./pi-roam/node_modules/@earendil-works/pi-env/bin/pi-env-darwin-arm64/pi-env
+			./pi-roam/node_modules/@earendil-works/pi-env/bin/pi-env-darwin-x64
+			./pi-roam/node_modules/@earendil-works/pi-env/bin/pi-env-darwin-x64/pi-env
 			./pi-roam/node_modules/@earendil-works/pi-env/bin/pi-env-linux-x64
 			./pi-roam/node_modules/@earendil-works/pi-env/bin/pi-env-linux-x64/pi-env
 			./pi-roam/node_modules/@earendil-works/pi-roam
@@ -139,6 +143,25 @@ test_the_runtime_is_the_build_s_pieces_with_their_links_made_what_they_name() {
 	[ "$(cat "$runtime/build.json")" = \
 		"{ \"commit\": \"$commit\", \"committedAt\": \"$committed\", \"node\": \"v26.13.1\" }" ] ||
 		fail "build.json: $(cat "$runtime/build.json")"
+}
+
+test_the_runtime_for_intel_macs_has_their_node_and_esbuild() {
+	local modules="$runtime/pi-roam/node_modules"
+	parts
+	pieces
+	PI_ARCH=x86_64 expect_success "$tree/scripts/payload.sh" "$build" >/dev/null
+	left
+	[ "$(cat "$runtime/node/bin/node")" = "node of darwin-x64" ] || fail "not darwin-x64's Node"
+	[ "$(ls "$modules/@esbuild")" = darwin-x64 ] || fail "@esbuild holds: $(ls "$modules/@esbuild")"
+	[ "$(cat "$modules/@esbuild/darwin-x64/bin/esbuild")" = "esbuild of darwin-x64" ] || fail "not darwin-x64's esbuild"
+}
+
+test_another_architecture_is_refused() {
+	parts
+	pieces
+	used
+	PI_ARCH=x64 expect_failure "PI_ARCH is x64, not arm64 or x86_64" "$tree/scripts/payload.sh" "$build"
+	left ""
 }
 
 test_a_piece_whose_sha256_or_size_is_not_the_manifest_s_is_refused() {

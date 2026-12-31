@@ -10,8 +10,10 @@
 
 CHECKOUT ?= $(abspath ../roam)
 REPO_ROOT := $(abspath $(CHECKOUT)/../..)
-# PI_ROAM_NODE as the UI tests take it, else Homebrew's node@26 when installed, else the PATH's.
-NODE ?= $(or $(PI_ROAM_NODE),$(wildcard /opt/homebrew/opt/node@26/bin/node),node)
+# PI_ROAM_NODE as the UI tests take it, else Homebrew's node@26 when installed (in /opt/homebrew on Apple silicon, in
+# /usr/local on an Intel Mac), else the PATH's.
+HOMEBREW_NODE := $(firstword $(wildcard /opt/homebrew/opt/node@26/bin/node /usr/local/opt/node@26/bin/node))
+NODE ?= $(or $(PI_ROAM_NODE),$(HOMEBREW_NODE),node)
 PI ?=
 
 APP_BIN := build/dd/Build/Products/Debug/Pi Roam Dev.app/Contents/MacOS/Pi Roam Dev
@@ -27,8 +29,9 @@ export DEVELOPER_DIR := $(wildcard /Applications/Xcode.app/Contents/Developer)
 endif
 endif
 
+# For this Mac: arm64 on Apple silicon, x86_64 on an Intel Mac.
 build:
-	xcodebuild -scheme Pi -destination 'platform=macOS,arch=arm64' -derivedDataPath build/dd -quiet build
+	xcodebuild -scheme Pi -destination 'platform=macOS,arch=$(shell uname -m)' -derivedDataPath build/dd -quiet build
 
 # Pi Roam needs Node 26.15.1 or newer and the checkout's dependencies; without them the Pi would never answer.
 checkout-ready:

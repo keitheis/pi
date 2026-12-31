@@ -1,15 +1,16 @@
 #!/bin/bash
 # Assembles the payload the app carries (ERNDL-1375) in build/runtime/ from this commit's Pi Roam build, the one the
 # command-line install ships too: a folder as `npm run pieces:roam:local` writes it, `manifest.json` and `files/<piece>`
-# (apps/roam/docs/install.md, "The pieces", "The build"):
+# (apps/roam/docs/install.md, "The pieces", "The build"), for the Macs PI_ARCH names (scripts/arch.sh: Apple silicon by
+# default, whose pieces are darwin-arm64's; Intel's are darwin-x64's):
 #
 #   build.json                    which build this is: the commit, its time (UTC) and Node's version, so a runtime
 #                                 copy, named by the manifest's hash, can say which build it holds (ERNDL-1197)
-#   node/bin/node, node/LICENSE   the darwin-arm64 Node piece's: the official Node, checked against its pin by the build
+#   node/bin/node, node/LICENSE   the Macs' Node piece's: the official Node, checked against its pin by the build
 #   pi-roam/node_modules          the Pi Roam piece's (pi-roam in @earendil-works/pi-roam/dist/pi-roam.js, its dependencies,
 #                                 esbuild), its links made what they name: pi-env's bin/ a folder of every pi-env
-#                                 piece's daemon (bin/pi-env-<system>/), @esbuild/darwin-arm64's bin/esbuild the Node
-#                                 piece's binary; the other platforms' @esbuild packages are left out
+#                                 piece's daemon (bin/pi-env-<system>/), the Macs' @esbuild package's bin/esbuild the
+#                                 Node piece's binary; the other platforms' @esbuild packages are left out
 #
 # Each piece is checked against the manifest (its size and sha256) before it is unpacked, and the manifest must name
 # this checkout's commit, from which build-app.sh builds the app around the payload. The Pi Roam piece's launcher,
@@ -30,6 +31,8 @@ fail() {
 app="$(cd "$(dirname "$0")/.." && pwd)"
 runtime="$app/build/runtime"
 rm -rf "$runtime"
+source "$app/scripts/arch.sh"
+load_arch || exit 1
 # "" too: bash 3.2's `cd ""` stays in the current folder, which may hold a build.
 [ $# = 1 ] && [ -n "${1:-}" ] || fail "usage: payload.sh <build folder: manifest.json, files/>"
 build="$(cd "$1" 2>/dev/null && pwd -P)" || fail "no build folder $1"
@@ -57,7 +60,8 @@ stage="$(mktemp -d build/.payload-XXXXXX)"
 trap 'rm -rf "$stage"' EXIT
 assembled="$stage/runtime"
 mkdir -p "$assembled/node/bin" "$assembled/pi-roam" "$stage/node" "$stage/pi-roam"
-piece="$(checked '.pieces.node["darwin-arm64"]')"
+# shellcheck disable=SC2016 # jq's $system, bound by checked
+piece="$(checked '.pieces.node[$system]' "$system")"
 tar -xzf "$piece" -C "$stage/node"
 piece="$(checked '.pieces["pi-roam"]')"
 tar -xzf "$piece" -C "$stage/pi-roam"
@@ -69,16 +73,16 @@ mv "$stage/pi-roam/node_modules" "$assembled/pi-roam/node_modules"
 modules="$assembled/pi-roam/node_modules"
 rm "$modules/@earendil-works/pi-env/bin"
 mkdir "$modules/@earendil-works/pi-env/bin"
-for system in $(jq -r '.pieces.piEnv | keys[]' "$manifest"); do
+for daemon in $(jq -r '.pieces.piEnv | keys[]' "$manifest"); do
 	# shellcheck disable=SC2016 # jq's $system, bound by checked
-	piece="$(checked '.pieces.piEnv[$system]' "$system")"
+	piece="$(checked '.pieces.piEnv[$system]' "$daemon")"
 	tar -xzf "$piece" -C "$modules/@earendil-works/pi-env/bin"
 done
 for platform in "$modules"/@esbuild/*; do
-	[ "$platform" = "$modules/@esbuild/darwin-arm64" ] || rm -r "$platform"
+	[ "$platform" = "$modules/@esbuild/$system" ] || rm -r "$platform"
 done
-rm "$modules/@esbuild/darwin-arm64/bin/esbuild"
-mv "$stage/node/bin/esbuild" "$modules/@esbuild/darwin-arm64/bin/esbuild"
+rm "$modules/@esbuild/$system/bin/esbuild"
+mv "$stage/node/bin/esbuild" "$modules/@esbuild/$system/bin/esbuild"
 
 committed="$(TZ=UTC git log -1 --format=%cd --date=format-local:%Y-%m-%dT%H:%M:%SZ)"
 printf '{ "commit": "%s", "committedAt": "%s", "node": "%s" }\n' "$commit" "$committed" \

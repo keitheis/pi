@@ -6,10 +6,11 @@
 #   - let every account enter the folders above Sparkle, which loads from there;
 #   - carry the bundle id of the variant PI_VARIANT names (scripts/variant.sh) and, for a release, exactly the update
 #     channel of PI_FEED_URL and PI_SPARKLE_PUBLIC_KEY, with Sparkle's other keys as App/Info.plist sets them;
-#   - hold the pinned Node (scripts/pins/pins.env), the file that gets the JIT entitlements;
-#   - hold native code (Mach-O, ELF, PE, found by content) only where it belongs: the app's executable, Sparkle's
-#     framework, the payload's code of scripts/pins/payload-code.txt (each of its one architecture), and pi-env's
-#     daemons for the other systems, which Pi Roam sends to the machines it reaches.
+#   - hold the pinned Node (scripts/pins/pins.env) of the Macs PI_ARCH names (scripts/arch.sh), the file that gets the
+#     JIT entitlements;
+#   - hold native code (Mach-O, ELF, PE, found by content) only where it belongs: the app's executable, of those Macs'
+#     architecture alone, Sparkle's framework, the payload's code of scripts/pins/payload-code-<system>.txt (each of
+#     its one architecture), and pi-env's daemons for the other systems, which Pi Roam sends to the machines it reaches.
 #
 # Then it signs the payload's code (each with its identifier; Node with scripts/pins/node.entitlements), writes the
 # payload's MANIFEST (each file's sha256 and size, which the app's copy checks), signs Sparkle's parts
@@ -37,7 +38,9 @@ cd "$(dirname "$0")/.."
 source scripts/pins/pins.env
 source scripts/signing-identity.sh
 source scripts/variant.sh
+source scripts/arch.sh
 load_variant || exit 1
+load_arch || exit 1
 load_signing_settings || exit 1
 resolved="$(signing_identity)" || exit 1
 identity="${resolved%% *}"
@@ -83,8 +86,11 @@ fi
 [ -d "$runtime" ] || fail "$runtime is missing (scripts/build-app.sh puts it there)"
 [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")" = "$bundle_id" ] ||
 	fail "the app's bundle id is not $bundle_id"
-echo "$NODE_BINARY_SHA256  $runtime/node/bin/node" | shasum -a 256 -c - >/dev/null 2>&1 ||
-	fail "node/bin/node is not the pinned Node $NODE_VERSION"
+# pins.env's unsuffixed hash is darwin-arm64's; darwin-x64's carries the system as a suffix.
+node_pin=NODE_BINARY_SHA256
+[ "$arch" = arm64 ] || node_pin=NODE_BINARY_SHA256_DARWIN_X64
+echo "${!node_pin}  $runtime/node/bin/node" | shasum -a 256 -c - >/dev/null 2>&1 ||
+	fail "node/bin/node is not the pinned Node $NODE_VERSION of $system"
 # The manifest's lines cannot hold a newline, and shasum escapes a backslash.
 odd="$(find "$runtime" \( -name $'*\n*' -o -name '*\\*' \) -print -quit)"
 [ -z "$odd" ] || fail "a payload path holds a newline or a backslash: $odd"
@@ -94,7 +100,7 @@ done
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-grep -v -e '^#' -e '^$' scripts/pins/payload-code.txt >"$work/code"
+grep -v -e '^#' -e '^$' "scripts/pins/payload-code-$system.txt" >"$work/code"
 # Every native file of the bundle, `<kind>\t<path in the app>`, by its first bytes: a thin Mach-O file's magic in
 # either byte order; a universal one's 0xcafebabe or 0xcafebabf followed by 1 to 24 architectures (Java's class files
 # share the magic, with a version of 45 or more next); ELF's 0x7f "ELF"; PE's "MZ" with "PE\0\0" at the offset its
@@ -131,6 +137,10 @@ while IFS=$'\t' read -r kind path; do
 	esac
 	fail "native code where none belongs ($kind): $path"
 done <"$work/native"
+# The app is of its Node's architecture: an arm64 app carrying Intel's Node would still start on Apple silicon, its Pi
+# translated by Rosetta, and the smoke test, which runs the payload alone, would pass.
+[ "$(lipo -archs "$app/Contents/MacOS/$product_name" 2>/dev/null)" = "$arch" ] ||
+	fail "Contents/MacOS/$product_name is no Mach-O file of $arch (PI_ARCH)"
 while IFS=$'\t' read -r path _ architecture; do
 	[ -f "$runtime/$path" ] || fail "$path is missing"
 	[ "$(lipo -archs "$runtime/$path" 2>/dev/null)" = "$architecture" ] || fail "$path is no Mach-O file of $architecture"

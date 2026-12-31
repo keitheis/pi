@@ -6,7 +6,8 @@ in as its owner, with the window buttons, Back and Forward, Home and the Pi swit
 told where they are (its safe areas); File > New Window opens another, the switcher switches a window to another of this
 Mac's Pis or of the account's. The plan and the decisions are in ERNDL-1084 ("macOS app: skeleton") and, for several
 Pis, ERNDL-1693. SwiftUI with SwiftUI's `WebView`, macOS 26.2 or newer (the first with WebKit 26.2, whose Navigation API
-Pi Roam's page needs), Apple Silicon only.
+Pi Roam's page needs). CI builds and publishes it for Apple silicon; for Intel Macs it is built locally ("Intel Macs",
+below).
 
 ## Build and run
 
@@ -31,7 +32,7 @@ one with `pi-roam`, a named Pi's cover the command that starts it. It lists the 
 source (after `npm ci --ignore-scripts && npm run build` at the root), on the first Node on the login shell's `PATH`,
 else Homebrew's. The packaged app starts its own default Pi, and a named Pi when the person picks it ("Starting the Pi",
 below). The menu bar item and what happens once the windows are closed: "The menu bar item" and "In the background",
-below.
+below. Each of these builds is of the Mac it is built on, Apple silicon or Intel ("Intel Macs", below).
 
 ## Test
 
@@ -152,6 +153,7 @@ Until the page-shown signpost comes, the start test prints one page-shown time f
 scripts/package-app.sh                 # build/Pi Roam Dev.app as it ships: build, payload, unsigned app, signed, smoke test
 scripts/dmg.sh "build/Pi Roam Dev.app"  # build/dist/Pi-Roam-Dev.dmg of the signed app (volume "Pi Roam Dev"), at most 150 MB
 PI_VARIANT=public scripts/package-app.sh   # build/Pi Roam.app, the public variant (dmg.sh: build/dist/Pi-Roam.dmg)
+PI_ARCH=x86_64 scripts/package-app.sh  # build/Pi Roam Dev.app for Intel Macs ("Intel Macs", below)
 scripts/nightly-daemons.sh ../../packages/env  # the nightly's pi-env daemons into packages/env/bin, which package-app.sh needs
 ```
 
@@ -197,11 +199,13 @@ test plan ("Starting the Pi", below):
   release test against the pieces (`npm run pieces:roam:trial`, CI's `build-pi-roam`). It makes every platform's pieces,
   about 360 MB, where the app takes three kinds.
 - `scripts/payload.sh <build>` assembles the payload from it, each piece checked against the manifest first: Node
-  v26.15.1 of the darwin-arm64 Node piece (the official build, checked against `scripts/pins/pins.env`); the Pi Roam
-  piece's `node_modules` (Pi Roam, its dependencies, esbuild) with its links replaced by what they name, every pi-env
-  piece's daemon and the Node piece's esbuild; and `build.json`, which build this is.
-- `scripts/build-app.sh` makes the Release app of the variant `PI_VARIANT` names (dev by default, "Variants"), in
-  derived data of that variant's own (`build/dd-<variant>`), without signing it and puts the payload in. `PI_FEED_URL`
+  v26.15.1 of the Node piece for the app's Macs (darwin-arm64's; darwin-x64's for Intel Macs: the official build,
+  checked against `scripts/pins/pins.env`); the Pi Roam piece's `node_modules` (Pi Roam, its dependencies, esbuild)
+  with its links replaced by what they name, every pi-env piece's daemon and the Node piece's esbuild; and
+  `build.json`, which build this is.
+- `scripts/build-app.sh` makes the Release app of the variant `PI_VARIANT` names (dev by default, "Variants"), of the
+  one architecture `PI_ARCH` names (arm64 by default, "Intel Macs"), in derived data of that variant's own
+  (`build/dd-<variant>`), without signing it and puts the payload in. `PI_FEED_URL`
   and `PI_SPARKLE_PUBLIC_KEY` in the environment, the update channel's appcast and EdDSA public key, go into its
   `Info.plist`: both, or neither for an app with no updater; one alone fails the build. Its `CFBundleVersion` is the
   commit's committer time in UTC to the minute (`202612100214`), which Sparkle orders builds by; its short version, the
@@ -209,7 +213,8 @@ test plan ("Starting the Pi", below):
 - `scripts/sign-app.sh <app>` signs under the release's signing policy. Before the first signature it checks the app
   against ordinary packaging mistakes: no special file, no link leaving its folder, the update policy, the bundle id,
   the pinned Node, and native code (Mach-O, ELF, PE) only where it belongs (the app's executable, Sparkle, the payload's
-  code of `scripts/pins/payload-code.txt`, pi-env's daemons for the other systems). Then it signs from the innermost
+  code of `scripts/pins/payload-code-darwin-arm64.txt`, for Intel Macs `payload-code-darwin-x64.txt`, pi-env's daemons
+  for the other systems). Then it signs from the innermost
   code outwards, writing the payload's `MANIFEST` (each file's sha256 and size) before it seals the app, and checks
   each signature it made. Its header lists every check and step.
 - `scripts/smoke-app.sh <app>` checks that the app runs its own Pi: the payload copied with the app's own code and
@@ -222,6 +227,60 @@ manifest's sha256 and checks it there. So the payload's Mach-O files stay in `Co
 Apple's placement rules (code in `Contents/MacOS` or `Contents/Helpers`), each signed one by one and never by `--deep`
 (owner, ERNDL-1326 decision 5). Notarization accepts them there; should it stop, moving them to `Contents/Helpers/` is
 the fallback. A Debug build carries no payload and shows the checkout's Pi Roam, as before.
+
+## Intel Macs
+
+CI builds, signs and publishes the app for Apple silicon only. An Intel Mac runs it as a local build: macOS 26 is the
+last macOS for Intel Macs, and the app needs 26.2 or newer.
+
+An app is for one kind of Mac, never both: its payload carries one Node (about 150 MB each), and Node, esbuild and the
+app's executable must be of the same architecture. `PI_ARCH` says which, in Apple's names (`scripts/arch.sh`): `arm64`,
+the default, or `x86_64`. Every script that assembles, builds, signs, packs or reports on the app reads it, as it reads
+`PI_VARIANT`:
+
+```sh
+cd apps/roam-mac
+scripts/nightly-daemons.sh ../../packages/env            # once: pi-env's daemons, the same for both kinds of Mac
+PI_ARCH=x86_64 scripts/package-app.sh                    # build/Pi Roam Dev.app, built for Intel, signed, tested
+PI_ARCH=x86_64 scripts/dmg.sh "build/Pi Roam Dev.app"    # build/dist/Pi-Roam-Dev-x86_64.dmg
+```
+
+It needs what "Package" names. Built and checked on Apple silicon, where the app is cross-compiled and what runs it
+(the smoke test's Node, the `PackagedApp` plan's runner and the app) runs under Rosetta: `softwareupdate
+--install-rosetta` once. On an Intel Mac the same commands apply, given an Xcode there that builds the project (not
+tried: the app is developed with Xcode 27). Step by step, each script with the same `PI_ARCH`:
+
+```sh
+(cd ../.. && npm run pieces:roam:local -- --out /tmp/pi-roam-build)   # every platform's pieces, Intel's among them
+export PI_ARCH=x86_64
+scripts/payload.sh /tmp/pi-roam-build        # build/runtime: darwin-x64's Node and esbuild
+scripts/build-app.sh                         # build/Pi Roam Dev.app: xcodebuild with ARCHS=x86_64, the payload put in
+scripts/sign-app.sh "build/Pi Roam Dev.app"  # ad hoc, or the release identity of apps/roam-mac/.env
+scripts/smoke-app.sh "build/Pi Roam Dev.app"
+```
+
+What differs in the packaged app:
+
+| | Apple silicon (`arm64`, the default) | Intel (`PI_ARCH=x86_64`) |
+| -- | -- | -- |
+| The app's executable | arm64 | x86_64 |
+| Node and esbuild in the payload | the darwin-arm64 pieces' | the darwin-x64 pieces' |
+| Node's pin (`scripts/pins/pins.env`) | `NODE_BINARY_SHA256` | `NODE_BINARY_SHA256_DARWIN_X64` |
+| The payload's code `sign-app.sh` signs | `scripts/pins/payload-code-darwin-arm64.txt` | `scripts/pins/payload-code-darwin-x64.txt` |
+| DMG | `Pi-Roam-Dev.dmg` | `Pi-Roam-Dev-x86_64.dmg` |
+
+- **One name, one place.** Both apps are `Pi Roam Dev.app` with one bundle id, built at `build/Pi Roam Dev.app`: the
+  last build is the one there. `lipo -archs "build/Pi Roam Dev.app/Contents/MacOS/Pi Roam Dev"` says which.
+- **No mix.** An arm64 app carrying Intel's Node would still start on Apple silicon, its Pi translated by Rosetta,
+  and the smoke test, which runs the payload alone, would pass. So `sign-app.sh` refuses an app whose executable, Node
+  or esbuild is not of `PI_ARCH`'s architecture: build and sign with the same `PI_ARCH`.
+- **A Debug build** (`xcodebuild … build`, `make run`, Xcode) is of the Mac it is built on. For an Intel one from Apple
+  silicon, name the destination: `xcodebuild -scheme Pi -destination 'platform=macOS,arch=x86_64' -derivedDataPath
+  build/dd build`. The project sets no `ARCHS` (`Config/Shared.xcconfig`), so a Release build outside `build-app.sh`
+  is universal, which `sign-app.sh` refuses.
+- **Not built:** an update channel and CI for Intel. The workflow builds and publishes arm64 on its Apple silicon
+  runners; an Intel app is built without `PI_FEED_URL`, so it has no updater, and is replaced by a newer build by hand.
+  The UI tests and PiKit's tests run on the Mac they are built on, as before.
 
 ## Starting the Pi
 

@@ -1,17 +1,24 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2154 # lib.sh's variables ($scratch): test-scripts.sh sources it first
 # scripts/dmg.sh writes build/dist/<the variant's file name>.dmg, where the release workflow takes it, holding the app
-# and the link to Applications on a volume named after the app: a copy of the script in a tree of its own, so nothing
-# is written into this checkout, on an app holding Sparkle signed ad hoc (lib.sh).
+# and the link to Applications on a volume named after the app, and an app for Intel Macs into a DMG named for them: a
+# copy of the script in a tree of its own, so nothing is written into this checkout, on an app holding Sparkle signed ad
+# hoc (lib.sh).
 
-test_it_writes_build_dist_pi_roam_dev_dmg() {
-	local held name
+# What a copy of dmg.sh in $scratch/tree says of a signed app at $scratch/app, with the environment given.
+dmg() {
 	mkdir -p "$scratch/tree/scripts" "$scratch/tree/Config"
-	cp scripts/dmg.sh scripts/signing-identity.sh scripts/variant.sh scripts/bounded "$scratch/tree/scripts/"
+	cp scripts/dmg.sh scripts/signing-identity.sh scripts/variant.sh scripts/arch.sh scripts/bounded \
+		"$scratch/tree/scripts/"
 	cp Config/App.xcconfig "$scratch/tree/Config/"
 	sparkle_app "$scratch/app/Pi Roam Dev.app"
 	sign_sparkle_app "$scratch/app/Pi Roam Dev.app"
-	expect_success "$scratch/tree/scripts/dmg.sh" "$scratch/app/Pi Roam Dev.app" >/dev/null
+	env "$@" "$scratch/tree/scripts/dmg.sh" "$scratch/app/Pi Roam Dev.app"
+}
+
+test_it_writes_build_dist_pi_roam_dev_dmg() {
+	local held name
+	expect_success dmg >/dev/null
 	[ -f "$scratch/tree/build/dist/Pi-Roam-Dev.dmg" ] || fail "no DMG at build/dist/Pi-Roam-Dev.dmg"
 	mkdir "$scratch/volume"
 	hdiutil attach -quiet -nobrowse -readonly -noautoopen -mountpoint "$scratch/volume" \
@@ -21,4 +28,10 @@ test_it_writes_build_dist_pi_roam_dev_dmg() {
 	hdiutil detach -quiet "$scratch/volume" || hdiutil detach -quiet -force "$scratch/volume"
 	[ "$held" = "./Applications ./Pi Roam Dev.app " ] || fail "the DMG holds $held"
 	[ "$name" = "Pi Roam Dev" ] || fail "the volume is named $name"
+}
+
+test_an_app_for_intel_macs_goes_into_a_dmg_named_for_them() {
+	expect_success dmg PI_ARCH=x86_64 >/dev/null
+	[ "$(ls -A "$scratch/tree/build/dist")" = Pi-Roam-Dev-x86_64.dmg ] ||
+		fail "build/dist holds: $(ls -A "$scratch/tree/build/dist")"
 }

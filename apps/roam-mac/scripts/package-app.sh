@@ -7,12 +7,14 @@
 # menu bar item, ERNDL-1220: it takes the screen briefly). scripts/dmg.sh packs the result. The build goes into a folder
 # of this run's own in $TMPDIR, removed at the end; it needs what the README's "Package" names, pi-env's daemons in the
 # checkout's packages/env/bin among it (scripts/nightly-daemons.sh puts the nightly's there), which the app carries.
+# The app is for the Macs PI_ARCH names (scripts/arch.sh): Apple silicon by default, Intel with PI_ARCH=x86_64, which
+# on Apple silicon needs Rosetta for the smoke test and the tests (README, "Intel Macs").
 #
 #   ./scripts/package-app.sh   signed by the identity scripts/signing-identity.sh names (the environment, else .env),
 #                              ad hoc without one
 #
-# Environment (optional): PI_VARIANT; PI_FEED_URL and PI_SPARKLE_PUBLIC_KEY, the update channel's appcast and EdDSA
-# public key, which scripts/build-app.sh puts into the app (ERNDL-1383). Without them the app has no updater.
+# Environment (optional): PI_VARIANT; PI_ARCH; PI_FEED_URL and PI_SPARKLE_PUBLIC_KEY, the update channel's appcast and
+# EdDSA public key, which scripts/build-app.sh puts into the app (ERNDL-1383). Without them the app has no updater.
 set -euo pipefail
 unset CDPATH
 [ $# = 0 ] || {
@@ -21,7 +23,9 @@ unset CDPATH
 }
 cd "$(dirname "$0")/.."
 source scripts/variant.sh
+source scripts/arch.sh
 load_variant || exit 1
+load_arch || exit 1
 app="build/$app_name"
 build="$(mktemp -d "${TMPDIR:-/tmp}/pi-roam-mac-build-XXXXXX")"
 trap 'rm -rf "$build"' EXIT
@@ -32,9 +36,10 @@ trap 'rm -rf "$build"' EXIT
 ./scripts/smoke-app.sh "$app"
 # Derived data of its own, with no Debug products, besides the test emptying the DYLD_ paths XCTest points at them
 # (README, "Starting the Pi"). TEST_RUNNER_PI_APP names the app just built, also when the environment names another.
-# A plan whose selection names no test passes with none run (Xcode 27.2), so its two tests must have run.
+# A plan whose selection names no test passes with none run (Xcode 27.2), so its two tests must have run. The tests'
+# runner is of the app's architecture: an Intel one runs under Rosetta on Apple silicon, as the app does.
 TEST_RUNNER_PI_APP="$PWD/$app" xcodebuild test -scheme Pi -testPlan PackagedApp \
-	-destination 'platform=macOS,arch=arm64' -derivedDataPath build/apptests | tee build/apptests.log
+	-destination "platform=macOS,arch=$arch" -derivedDataPath build/apptests | tee build/apptests.log
 grep -q "Executed 2 tests, with 0 failures" build/apptests.log || {
 	echo "package-app.sh: the PackagedApp plan did not run exactly its two tests" >&2
 	exit 1
