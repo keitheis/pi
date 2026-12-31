@@ -255,7 +255,7 @@ tried: the app is developed with Xcode 27). Step by step, each script with the s
 export PI_ARCH=x86_64
 scripts/payload.sh /tmp/pi-roam-build        # build/runtime: darwin-x64's Node and esbuild
 scripts/build-app.sh                         # build/Pi Roam Dev.app: xcodebuild with ARCHS=x86_64, the payload put in
-scripts/sign-app.sh "build/Pi Roam Dev.app"  # ad hoc, or the release identity of apps/roam-mac/.env
+scripts/sign-app.sh "build/Pi Roam Dev.app"  # ad hoc: a release identity needs an update channel
 scripts/smoke-app.sh "build/Pi Roam Dev.app"
 ```
 
@@ -279,7 +279,9 @@ What differs in the packaged app:
   build/dd build`. The project sets no `ARCHS` (`Config/Shared.xcconfig`), so a Release build outside `build-app.sh`
   is universal, which `sign-app.sh` refuses.
 - **Not built:** an update channel and CI for Intel. The workflow builds and publishes arm64 on its Apple silicon
-  runners; an Intel app is built without `PI_FEED_URL`, so it has no updater, and is replaced by a newer build by hand.
+  runners; an Intel app is built without `PI_FEED_URL`, so it has no updater, and is replaced by a newer build by hand. It
+  is signed ad hoc, as `sign-app.sh` refuses a release identity without a channel: with a `.env` naming one, run the
+  scripts with `DEVELOPMENT_TEAM= CODE_SIGN_IDENTITY=`.
   The UI tests and PiKit's tests run on the Mac they are built on, as before.
 
 ## Starting the Pi
